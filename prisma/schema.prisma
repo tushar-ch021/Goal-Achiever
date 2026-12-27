@@ -1,0 +1,169 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String               @id @default(auto()) @map("_id") @db.ObjectId
+  email         String               @unique
+  passwordHash  String
+  name          String
+  timezone      String               @default("UTC")
+  createdAt     DateTime             @default(now())
+  sessions      Session[]
+  todos         TodoItem[]
+  dailyLogs     DailyLog[]
+  dailyPractice DailyPracticeEntry[]
+  topicSets     TopicSet[]
+  questions     Question[]
+  attempts      QuestionAttempt[]
+  doubts        TutorDoubt[]
+}
+
+model Session {
+  id            String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId        String   @db.ObjectId
+  tokenHash     String   @unique
+  expiresAt     DateTime
+  createdAt     DateTime @default(now())
+  lastRotatedAt DateTime @default(now())
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model TodoItem {
+  id                 String    @id @default(auto()) @map("_id") @db.ObjectId
+  userId             String    @db.ObjectId
+  dateKey            String
+  title              String
+  tag                String?
+  targetLabel        String?
+  priority           String    @default("medium")
+  isCompleted        Boolean   @default(false)
+  completedAt        DateTime?
+  carriedFromDateKey String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, dateKey])
+}
+
+model DailyLog {
+  id                   String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId               String   @db.ObjectId
+  dateKey              String
+  totalTasks           Int      @default(0)
+  completedTasks       Int      @default(0)
+  allCompleted         Boolean  @default(false)
+  questionsSolvedCount Int      @default(0)
+  updatedAt            DateTime @updatedAt
+  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, dateKey])
+}
+
+model DailyPracticeEntry {
+  id             String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId         String   @db.ObjectId
+  dateKey        String
+  topicSetId     String   @db.ObjectId
+  attemptedCount Int      @default(0)
+  correctCount   Int      @default(0)
+  updatedAt      DateTime @updatedAt
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topicSet       TopicSet @relation(fields: [topicSetId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, dateKey, topicSetId])
+  @@index([userId, dateKey])
+}
+
+model TopicSet {
+  id                     String               @id @default(auto()) @map("_id") @db.ObjectId
+  userId                 String               @db.ObjectId
+  title                  String
+  sourceType             String
+  sourceFileName         String?
+  conceptNotesJson       String               @default("[]")
+  totalQuestions         Int                  @default(0)
+  solvedQuestionsCount   Int                  @default(0)
+  correctQuestionsCount  Int                  @default(0)
+  extractionStatus       String               @default("completed")
+  extractionError        String?
+  extractionProgressJson String?
+  lastSolvedOrderIndex   Int?
+  createdAt              DateTime             @default(now())
+  lastPracticedAt        DateTime?
+  user                   User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  questions              Question[]
+  attempts               QuestionAttempt[]
+  dailyPractice          DailyPracticeEntry[]
+
+  @@index([userId, createdAt])
+}
+
+model Question {
+  id                   String            @id @default(auto()) @map("_id") @db.ObjectId
+  userId               String            @db.ObjectId
+  topicSetId           String            @db.ObjectId
+  orderIndex           Int
+  displayNumber        String
+  subTopic             String            @default("General")
+  questionEn           String
+  questionHi           String?
+  optionsJson          String
+  correctOption        String            @default("")
+  pdfSolution          String            @default("")
+  alternateMethodsJson String            @default("[]")
+  hasDiagramWarning    Boolean           @default(false)
+  aiExplanationCache   String?
+  aiShortTrickCache    String?
+  createdAt            DateTime          @default(now())
+  user                 User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topicSet             TopicSet          @relation(fields: [topicSetId], references: [id], onDelete: Cascade)
+  attempts             QuestionAttempt[]
+  doubts               TutorDoubt[]
+
+  @@index([topicSetId, orderIndex])
+  @@index([userId, topicSetId])
+}
+
+model QuestionAttempt {
+  id                String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId            String   @db.ObjectId
+  questionId        String   @db.ObjectId
+  topicSetId        String   @db.ObjectId
+  selectedOption    String?
+  isCorrect         Boolean?
+  isMarkedForReview Boolean  @default(false)
+  isBookmarked      Boolean  @default(false)
+  userNote          String?
+  lastDateKey       String?
+  updatedAt         DateTime @updatedAt
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  question          Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  topicSet          TopicSet @relation(fields: [topicSetId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, questionId])
+  @@index([userId, topicSetId])
+  @@index([userId, lastDateKey])
+}
+
+model TutorDoubt {
+  id         String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId     String   @db.ObjectId
+  questionId String   @db.ObjectId
+  role       String
+  content    String
+  createdAt  DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@index([userId, questionId, createdAt])
+}
