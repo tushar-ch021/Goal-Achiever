@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import { CalendarDays, FileUp } from "lucide-react";
 import { formatReadableDate, getMonthKey, shiftDateKey } from "@/lib/date";
+import { getDailyQuote } from "@/lib/quotes";
 import type {
   DailyLogSummary,
   TodoDTO,
@@ -237,19 +238,26 @@ export function DashboardClient({
   const todayCompleted = todayTodos.filter((t) => t.isCompleted).length;
   const todayTotal = todayTodos.length;
   const firstName = userName.trim().split(/\s+/)[0] || userName;
+  const dailyQuote = useMemo(() => getDailyQuote(todayKey), [todayKey]);
 
   return (
     <div className="canvas-dots min-h-screen">
       <div className="mx-auto max-w-6xl p-4 sm:p-6 space-y-5">
         {/* Compact command header */}
         <header className="flex flex-wrap items-end justify-between gap-3 border-b border-[var(--border)] pb-4">
-          <div>
+          <div className="min-w-0">
             <p className="font-mono-num text-[11px] uppercase tracking-wider text-[var(--fg-subtle)]">
               {formatReadableDate(todayKey, { weekday: true })} · {todayKey}
             </p>
             <h1 className="mt-0.5 text-xl font-semibold tracking-tight text-[var(--fg)]">
               {firstName}
             </h1>
+            <p className="mt-1 text-xs italic text-[var(--fg-muted)]">
+              &ldquo;{dailyQuote.text}&rdquo;
+              {dailyQuote.author !== "Anonymous" && (
+                <span className="not-italic text-[var(--fg-subtle)]"> — {dailyQuote.author}</span>
+              )}
+            </p>
           </div>
 
           <div className="flex items-center gap-2">
