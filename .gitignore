@@ -25,3 +25,6 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 /prisma/generated
+
+# local book scans (regenerate via scripts/extract-vocab-prodigy.mjs)
+/data/books/

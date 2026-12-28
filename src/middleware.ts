@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/session-token";
 import { getAppOrigin } from "@/lib/env";
 
-const PROTECTED_PREFIXES = ["/dashboard", "/history", "/library", "/upload", "/study"];
+const PROTECTED_PREFIXES = ["/dashboard", "/history", "/library", "/upload", "/study", "/english"];
 const AUTH_PAGES = ["/login", "/register"];
 const STATE_CHANGING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
@@ -77,6 +77,7 @@ export const config = {
     "/library/:path*",
     "/upload/:path*",
     "/study/:path*",
+    "/english/:path*",
     "/login",
     "/register",
     "/api/:path*",
