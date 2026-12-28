@@ -10,15 +10,17 @@ export async function POST(req: Request) {
   try {
     const user = await requireApiUser();
     const body = await req.json();
-    const { sourceDateKey, targetDateKey } = carryoverSchema.parse(body);
+    const { sourceDateKey, targetDateKey, includeCompleted } = carryoverSchema.parse(body);
 
     if (sourceDateKey === targetDateKey) {
       throw new HttpError(400, "Source and target dates must be different.");
     }
 
-    const [unfinished, existingTarget] = await Promise.all([
+    const [sourceItems, existingTarget] = await Promise.all([
       prisma.todoItem.findMany({
-        where: { userId: user.id, dateKey: sourceDateKey, isCompleted: false },
+        where: includeCompleted
+          ? { userId: user.id, dateKey: sourceDateKey }
+          : { userId: user.id, dateKey: sourceDateKey, isCompleted: false },
         orderBy: { createdAt: "asc" },
       }),
       prisma.todoItem.findMany({
@@ -28,7 +30,7 @@ export async function POST(req: Request) {
     ]);
 
     const existingTitles = new Set(existingTarget.map((t) => t.title.trim().toLowerCase()));
-    const toCreate = unfinished.filter(
+    const toCreate = sourceItems.filter(
       (t) => !existingTitles.has(t.title.trim().toLowerCase())
     );
 
@@ -43,7 +45,7 @@ export async function POST(req: Request) {
           targetLabel: item.targetLabel,
           priority: item.priority,
           isCompleted: false,
-          carriedFromDateKey: sourceDateKey,
+          carriedFromDateKey: includeCompleted ? null : sourceDateKey,
         },
       });
       created.push(serializeTodo(copy));
@@ -53,7 +55,8 @@ export async function POST(req: Request) {
 
     return NextResponse.json({
       carriedCount: created.length,
-      skippedCount: unfinished.length - created.length,
+      skippedCount: sourceItems.length - created.length,
+      sourceCount: sourceItems.length,
       todos: created,
       summary: {
         dateKey: dailyLog.dateKey,

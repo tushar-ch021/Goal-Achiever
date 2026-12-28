@@ -18,6 +18,7 @@ export function EditQuestionDialog({
 }: EditQuestionDialogProps) {
   const [displayNumber, setDisplayNumber] = useState(question.displayNumber);
   const [subTopic, setSubTopic] = useState(question.subTopic);
+  const [pyqTag, setPyqTag] = useState(question.pyqTag ?? "");
   const [questionEn, setQuestionEn] = useState(question.questionEn);
   const [questionHi, setQuestionHi] = useState(question.questionHi ?? "");
   const [options, setOptions] = useState<QuestionOption[]>(
@@ -52,6 +53,7 @@ export function EditQuestionDialog({
         body: JSON.stringify({
           displayNumber,
           subTopic,
+          pyqTag: pyqTag.trim() || null,
           questionEn,
           questionHi: questionHi.trim() || null,
           options,
@@ -131,6 +133,19 @@ export function EditQuestionDialog({
                 <option value="D">D</option>
               </select>
             </div>
+          </div>
+
+          <div className="space-y-1">
+            <label className="block text-[11px] font-medium text-[var(--fg-muted)]">
+              PYQ / Exam Source (optional)
+            </label>
+            <Input
+              value={pyqTag}
+              onChange={(e) => setPyqTag(e.target.value)}
+              maxLength={80}
+              placeholder="e.g., SSC CGL 2023 Tier-1, JEE Main 2024"
+              className="h-8 text-xs font-mono-num"
+            />
           </div>
 
           <div className="space-y-1">

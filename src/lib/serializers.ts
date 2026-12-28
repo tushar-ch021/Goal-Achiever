@@ -2,6 +2,8 @@ import type {
   AlternateMethod,
   ConceptNote,
   ExtractionProgress,
+  GoalDTO,
+  GoalScope,
   QuestionDTO,
   QuestionOption,
   TodoDTO,
@@ -46,11 +48,35 @@ export function serializeTodo(item: {
   };
 }
 
+export function serializeGoal(item: {
+  id: string;
+  scope: string;
+  periodKey: string;
+  title: string;
+  targetLabel: string | null;
+  isCompleted: boolean;
+  completedAt: Date | null;
+  createdAt: Date;
+}): GoalDTO {
+  const scope: GoalScope = item.scope === "week" ? "week" : "month";
+  return {
+    id: item.id,
+    scope,
+    periodKey: item.periodKey,
+    title: item.title,
+    targetLabel: item.targetLabel,
+    isCompleted: item.isCompleted,
+    completedAt: item.completedAt ? item.completedAt.toISOString() : null,
+    createdAt: item.createdAt.toISOString(),
+  };
+}
+
 export function serializeTopicSummary(topic: {
   id: string;
   title: string;
   sourceType: string;
   sourceFileName: string | null;
+  customInstructions?: string | null;
   totalQuestions: number;
   solvedQuestionsCount: number;
   correctQuestionsCount: number;
@@ -65,6 +91,7 @@ export function serializeTopicSummary(topic: {
     title: topic.title,
     sourceType: topic.sourceType === "TEXT" ? "TEXT" : "PDF",
     sourceFileName: topic.sourceFileName,
+    customInstructions: topic.customInstructions ?? null,
     totalQuestions: topic.totalQuestions,
     solvedQuestionsCount: topic.solvedQuestionsCount,
     correctQuestionsCount: topic.correctQuestionsCount,
@@ -87,6 +114,7 @@ export function serializeQuestion(
     orderIndex: number;
     displayNumber: string;
     subTopic: string;
+    pyqTag?: string | null;
     questionEn: string;
     questionHi: string | null;
     optionsJson: string;
@@ -129,6 +157,7 @@ export function serializeQuestion(
     orderIndex: q.orderIndex,
     displayNumber: q.displayNumber,
     subTopic: q.subTopic,
+    pyqTag: q.pyqTag ?? null,
     questionEn: q.questionEn,
     questionHi: q.questionHi,
     options,

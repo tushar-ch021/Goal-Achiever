@@ -8,6 +8,13 @@ import { Button, Input, ProgressBar, Textarea, cn } from "@/components/ui/primit
 
 type UploadMode = "pdf" | "text";
 
+const INSTRUCTION_PRESETS = [
+  "Skip theory pages",
+  "Keep solutions concise",
+  "Only extract MCQs",
+  "Focus on hard / Tier-2 questions",
+];
+
 function suggestNameFromFile(fileName: string): string {
   return fileName
     .replace(/\.pdf$/i, "")
@@ -30,6 +37,7 @@ export function UploadClient({ maxUploadMb = 100 }: { maxUploadMb?: number }) {
   const [title, setTitle] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [rawText, setRawText] = useState("");
+  const [customInstructions, setCustomInstructions] = useState("");
   const [dragActive, setDragActive] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [progress, setProgress] = useState<ExtractionProgress | null>(null);
@@ -134,6 +142,9 @@ export function UploadClient({ maxUploadMb = 100 }: { maxUploadMb?: number }) {
         const formData = new FormData();
         formData.append("file", file);
         formData.append("title", title.trim() || suggestNameFromFile(file.name));
+        if (customInstructions.trim()) {
+          formData.append("customInstructions", customInstructions.trim());
+        }
 
         const res = await fetch("/api/topics/upload", {
           method: "POST",
@@ -171,7 +182,11 @@ export function UploadClient({ maxUploadMb = 100 }: { maxUploadMb?: number }) {
       const res = await fetch("/api/topics/upload-text", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title: trimmedTitle, rawText: trimmedText }),
+        body: JSON.stringify({
+          title: trimmedTitle,
+          rawText: trimmedText,
+          customInstructions: customInstructions.trim() || null,
+        }),
       });
 
       if (!res.ok) {
@@ -336,6 +351,52 @@ export function UploadClient({ maxUploadMb = 100 }: { maxUploadMb?: number }) {
             />
           </div>
         )}
+
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <label
+              htmlFor="custom-instructions"
+              className="block text-xs font-medium text-[var(--fg-muted)]"
+            >
+              Custom Instructions{" "}
+              <span className="font-normal text-[var(--fg-subtle)]">(optional)</span>
+            </label>
+            <span className="font-mono-num text-[11px] text-[var(--fg-subtle)]">
+              {customInstructions.length} / 2000
+            </span>
+          </div>
+          <Textarea
+            id="custom-instructions"
+            rows={3}
+            maxLength={2000}
+            value={customInstructions}
+            onChange={(e) => setCustomInstructions(e.target.value)}
+            placeholder="Tell the AI how to analyze this sheet (e.g., skip solved examples, extract only questions 1–50, keep solutions concise, include exact exam/year PYQ tags)..."
+            className="text-xs leading-relaxed"
+            disabled={processing}
+          />
+          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+            {INSTRUCTION_PRESETS.map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                disabled={processing}
+                onClick={() =>
+                  setCustomInstructions((prev) => {
+                    const trimmed = prev.trim();
+                    if (!trimmed) return preset;
+                    if (trimmed.toLowerCase().includes(preset.toLowerCase())) return prev;
+                    const sep = /[.!?;]$/.test(trimmed) ? " " : ". ";
+                    return `${trimmed}${sep}${preset}`.slice(0, 2000);
+                  })
+                }
+                className="rounded border border-[var(--border)] bg-[var(--bg)] px-2 py-0.5 text-[11px] text-[var(--fg-muted)] hover:border-[var(--border-strong)] hover:bg-[var(--surface-hover)] hover:text-[var(--fg)] transition-colors cursor-pointer disabled:opacity-50"
+              >
+                + {preset}
+              </button>
+            ))}
+          </div>
+        </div>
 
         {error && (
           <div

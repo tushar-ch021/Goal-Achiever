@@ -54,12 +54,19 @@ export async function POST(req: Request) {
         ? titleInput.trim().slice(0, 140)
         : suggestTopicTitle(safeFileName);
 
+    const instructionsInput = formData.get("customInstructions");
+    const customInstructions =
+      typeof instructionsInput === "string" && instructionsInput.trim().length > 0
+        ? instructionsInput.trim().slice(0, 2000)
+        : null;
+
     const topicSet = await prisma.topicSet.create({
       data: {
         userId: user.id,
         title,
         sourceType: "PDF",
         sourceFileName: safeFileName,
+        customInstructions,
         extractionStatus: "processing",
         totalQuestions: 0,
         solvedQuestionsCount: 0,
@@ -93,6 +100,7 @@ export async function POST(req: Request) {
             userId: user.id,
             title,
             pdfBuffer: rawBuffer,
+            customInstructions,
             emit,
           });
           send("done", { topicSetId: topicSet.id, ...result });

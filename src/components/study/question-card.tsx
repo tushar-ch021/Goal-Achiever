@@ -83,6 +83,17 @@ export const QuestionCard = memo(function QuestionCard({
           <span className="rounded border border-[var(--border)] px-2 py-0.5 text-[11px] text-[var(--fg-muted)]">
             {question.subTopic}
           </span>
+          {question.pyqTag && (
+            <span
+              className="inline-flex items-center gap-1.5 rounded border border-[var(--border-strong)] bg-[var(--info-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--info-text)]"
+              title={`Previous Year Question: ${question.pyqTag}`}
+            >
+              <span className="font-mono-num text-[9px] font-semibold uppercase tracking-wider opacity-75">
+                PYQ
+              </span>
+              <span className="font-mono-num">{question.pyqTag}</span>
+            </span>
+          )}
           {isAnswered && question.correctOption && (
             <span
               className={cn(

@@ -26,6 +26,7 @@ function questionQualityScore(q: ExtractedQuestionRaw): number {
   score += q.options.length * 10;
   if (q.correctOption) score += 25;
   if (q.questionHi) score += 15;
+  if (q.pyqTag) score += 5;
   score += Math.min(q.pdfSolution.length, 400) / 10;
   score += q.alternateMethods.length * 12;
   score += Math.min(q.questionEn.length, 300) / 30;
@@ -60,6 +61,7 @@ function mergeQuestions(
       if (questionQualityScore(q) > questionQualityScore(prev)) {
         result[matchedIdx] = {
           ...q,
+          pyqTag: q.pyqTag || prev.pyqTag,
           questionHi: q.questionHi || prev.questionHi,
           pdfSolution: q.pdfSolution.length >= prev.pdfSolution.length ? q.pdfSolution : prev.pdfSolution,
           correctOption: q.correctOption || prev.correctOption,
@@ -69,6 +71,8 @@ function mergeQuestions(
               : prev.alternateMethods,
           options: q.options.length >= prev.options.length ? q.options : prev.options,
         };
+      } else if (!prev.pyqTag && q.pyqTag) {
+        result[matchedIdx] = { ...prev, pyqTag: q.pyqTag };
       }
       continue;
     }
@@ -136,6 +140,7 @@ async function replaceQuestionsInDb(
       orderIndex: index,
       displayNumber: q.displayNumber || String(index + 1),
       subTopic: q.subTopic || "General",
+      pyqTag: q.pyqTag ?? null,
       questionEn: q.questionEn || q.questionHi || "",
       questionHi: q.questionHi,
       optionsJson: JSON.stringify(q.options),
@@ -152,6 +157,7 @@ export async function runPdfExtractionPipeline(params: {
   userId: string;
   title: string;
   pdfBuffer: Buffer;
+  customInstructions?: string | null;
   emit: (event: ExtractionProgress) => void;
 }): Promise<{
   status: "completed" | "partial" | "failed";
@@ -234,6 +240,7 @@ export async function runPdfExtractionPipeline(params: {
           endPage: subEnd,
           totalPages: pageCount,
           topicTitle: params.title,
+          customInstructions: params.customInstructions,
           onRetry: (attempt, delayMs) => {
             params.emit({
               ...startProgress,
@@ -339,6 +346,7 @@ export async function runTextExtractionPipeline(params: {
   userId: string;
   title: string;
   rawText: string;
+  customInstructions?: string | null;
   emit: (event: ExtractionProgress) => void;
 }): Promise<{
   status: "completed" | "partial" | "failed";
@@ -372,6 +380,7 @@ export async function runTextExtractionPipeline(params: {
         chunkIndex: chunk.chunkIndex,
         totalChunks: chunks.length,
         topicTitle: params.title,
+        customInstructions: params.customInstructions,
         onRetry: (attempt, delayMs) => {
           params.emit({
             ...startProgress,

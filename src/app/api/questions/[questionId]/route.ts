@@ -29,6 +29,9 @@ export async function PATCH(req: Request, context: RouteContext) {
     const data: Record<string, unknown> = {};
     if (parsed.displayNumber !== undefined) data.displayNumber = parsed.displayNumber;
     if (parsed.subTopic !== undefined) data.subTopic = parsed.subTopic;
+    if (parsed.pyqTag !== undefined) {
+      data.pyqTag = parsed.pyqTag && parsed.pyqTag.trim() ? parsed.pyqTag.trim() : null;
+    }
     if (parsed.questionEn !== undefined) data.questionEn = parsed.questionEn;
     if (parsed.questionHi !== undefined) {
       data.questionHi = parsed.questionHi && parsed.questionHi.trim() ? parsed.questionHi.trim() : null;

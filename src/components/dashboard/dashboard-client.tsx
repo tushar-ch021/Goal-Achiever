@@ -7,6 +7,7 @@ import { formatReadableDate, getMonthKey, shiftDateKey } from "@/lib/date";
 import { getDailyQuote } from "@/lib/quotes";
 import type {
   DailyLogSummary,
+  GoalDTO,
   TodoDTO,
   TodoPriority,
   TopicSetSummaryDTO,
@@ -14,6 +15,7 @@ import type {
 import { ActivityHeatmap } from "./activity-heatmap";
 import { CompletionCalendar } from "./completion-calendar";
 import { DateDrawer } from "./date-drawer";
+import { GoalsPanel } from "./goals-panel";
 import { LibraryStrip } from "./library-strip";
 import { MetricStrip } from "./metric-strip";
 import { TodoPanel } from "./todo-panel";
@@ -23,6 +25,8 @@ interface DashboardClientProps {
   todayKey: string;
   yesterdayKey: string;
   initialTodos: TodoDTO[];
+  initialMonthGoals: GoalDTO[];
+  initialWeekGoals: GoalDTO[];
   initialLogs: Record<string, DailyLogSummary>;
   initialYesterdayUnfinished: number;
   initialTopics: TopicSetSummaryDTO[];
@@ -39,6 +43,8 @@ export function DashboardClient({
   todayKey,
   yesterdayKey,
   initialTodos,
+  initialMonthGoals,
+  initialWeekGoals,
   initialLogs,
   initialYesterdayUnfinished,
   initialTopics,
@@ -146,6 +152,34 @@ export function DashboardClient({
     if (data.summary) syncSummary(data.summary);
   };
 
+  const handleUpdate = async (
+    id: string,
+    payload: {
+      title: string;
+      tag: string | null;
+      targetLabel: string | null;
+      priority: TodoPriority;
+    }
+  ) => {
+    const targetDate = activeDateKey;
+    const res = await fetch(`/api/todos/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || "Update failed.");
+    }
+    setTodosByDate((prev) => ({
+      ...prev,
+      [targetDate]: (prev[targetDate] ?? []).map((t) =>
+        t.id === id ? data.todo : t
+      ),
+    }));
+    if (data.summary) syncSummary(data.summary);
+  };
+
   const handleToggle = async (id: string, nextCompleted: boolean) => {
     const targetDate = activeDateKey;
     const prevTodos = todosByDate[targetDate] ?? [];
@@ -235,6 +269,31 @@ export function DashboardClient({
     }
   };
 
+  const handleRepeatPreviousDay = async (
+    sourceDateKey: string,
+    targetDateKey: string
+  ) => {
+    const res = await fetch("/api/todos/carryover", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sourceDateKey,
+        targetDateKey,
+        includeCompleted: true,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || "Repeat failed.");
+    }
+    await fetchTodosForDate(targetDateKey);
+    return {
+      carriedCount: Number(data.carriedCount ?? 0),
+      skippedCount: Number(data.skippedCount ?? 0),
+      sourceCount: Number(data.sourceCount ?? 0),
+    };
+  };
+
   const todayCompleted = todayTodos.filter((t) => t.isCompleted).length;
   const todayTotal = todayTodos.length;
   const firstName = userName.trim().split(/\s+/)[0] || userName;
@@ -302,9 +361,17 @@ export function DashboardClient({
               yesterdayUnfinishedCount={yesterdayUnfinished}
               onChangeDate={handleChangeActiveDate}
               onAdd={handleAdd}
+              onUpdate={handleUpdate}
               onToggle={handleToggle}
               onDelete={handleDelete}
               onCarryOverYesterday={() => handleCarryOverFrom(yesterdayKey)}
+              onRepeatPreviousDay={handleRepeatPreviousDay}
+            />
+
+            <GoalsPanel
+              todayKey={todayKey}
+              initialMonthGoals={initialMonthGoals}
+              initialWeekGoals={initialWeekGoals}
             />
 
             <LibraryStrip topics={initialTopics} />

@@ -58,6 +58,58 @@ export function getMonthKey(dateKey: string): string {
   return dateKey.slice(0, 7);
 }
 
+/** Returns the Monday (YYYY-MM-DD) of the week containing `dateKey`. */
+export function getWeekStartKey(dateKey: string): string {
+  const [y, m, d] = dateKey.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  const offset = (dt.getUTCDay() + 6) % 7; // Mon=0 .. Sun=6
+  return shiftDateKey(dateKey, -offset);
+}
+
+/** Returns the Sunday (YYYY-MM-DD) of the week starting on `weekStartKey`. */
+export function getWeekEndKey(weekStartKey: string): string {
+  return shiftDateKey(weekStartKey, 6);
+}
+
+export function shiftWeekKey(weekStartKey: string, deltaWeeks: number): string {
+  return shiftDateKey(weekStartKey, deltaWeeks * 7);
+}
+
+export function getIsoWeekNumber(dateKey: string): number {
+  const [y, m, d] = dateKey.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  const dayNum = dt.getUTCDay() || 7;
+  dt.setUTCDate(dt.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(dt.getUTCFullYear(), 0, 1));
+  return Math.ceil(((dt.getTime() - yearStart.getTime()) / 86_400_000 + 1) / 7);
+}
+
+export function formatWeekRange(weekStartKey: string): string {
+  if (!isValidDateKey(weekStartKey)) return weekStartKey;
+  const endKey = getWeekEndKey(weekStartKey);
+  const [sy, sm, sd] = weekStartKey.split("-").map(Number);
+  const [ey, em, ed] = endKey.split("-").map(Number);
+  const startDt = new Date(Date.UTC(sy, sm - 1, sd));
+  const endDt = new Date(Date.UTC(ey, em - 1, ed));
+
+  const startMonth = new Intl.DateTimeFormat("en-US", {
+    timeZone: "UTC",
+    month: "short",
+  }).format(startDt);
+  const endMonth = new Intl.DateTimeFormat("en-US", {
+    timeZone: "UTC",
+    month: "short",
+  }).format(endDt);
+
+  if (sy !== ey) {
+    return `${startMonth} ${sd}, ${sy} – ${endMonth} ${ed}, ${ey}`;
+  }
+  if (sm !== em) {
+    return `${startMonth} ${sd} – ${endMonth} ${ed}, ${ey}`;
+  }
+  return `${startMonth} ${sd} – ${ed}, ${ey}`;
+}
+
 export function formatReadableDate(dateKey: string, options?: { weekday?: boolean; short?: boolean }): string {
   if (!isValidDateKey(dateKey)) return dateKey;
   const [y, m, d] = dateKey.split("-").map(Number);

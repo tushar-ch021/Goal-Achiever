@@ -6,9 +6,12 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Copy,
   CornerDownLeft,
+  Pencil,
   Plus,
   Trash2,
+  X,
 } from "lucide-react";
 import { formatReadableDate, shiftDateKey } from "@/lib/date";
 import type { TodoDTO, TodoPriority } from "@/lib/types";
@@ -32,9 +35,22 @@ interface TodoPanelProps {
     targetLabel: string | null;
     priority: TodoPriority;
   }) => Promise<void>;
+  onUpdate: (
+    id: string,
+    payload: {
+      title: string;
+      tag: string | null;
+      targetLabel: string | null;
+      priority: TodoPriority;
+    }
+  ) => Promise<void>;
   onToggle: (id: string, nextCompleted: boolean) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
   onCarryOverYesterday: () => Promise<void>;
+  onRepeatPreviousDay: (
+    sourceDateKey: string,
+    targetDateKey: string
+  ) => Promise<{ carriedCount: number; skippedCount: number; sourceCount: number }>;
 }
 
 const PRIORITY_RAIL: Record<TodoPriority, string> = {
@@ -60,9 +76,11 @@ export function TodoPanel({
   yesterdayUnfinishedCount,
   onChangeDate,
   onAdd,
+  onUpdate,
   onToggle,
   onDelete,
   onCarryOverYesterday,
+  onRepeatPreviousDay,
 }: TodoPanelProps) {
   const [title, setTitle] = useState("");
   const [tag, setTag] = useState("");
@@ -72,7 +90,16 @@ export function TodoPanel({
   const [filter, setFilter] = useState<FilterMode>("all");
   const [submitting, setSubmitting] = useState(false);
   const [carrying, setCarrying] = useState(false);
+  const [repeating, setRepeating] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editTag, setEditTag] = useState("");
+  const [editTarget, setEditTarget] = useState("");
+  const [editPriority, setEditPriority] = useState<TodoPriority>("medium");
+  const [savingEdit, setSavingEdit] = useState(false);
 
   const completedCount = todos.filter((t) => t.isCompleted).length;
   const activeCount = todos.length - completedCount;
@@ -118,6 +145,7 @@ export function TodoPanel({
   const handleCarry = async () => {
     setCarrying(true);
     setError(null);
+    setNotice(null);
     try {
       await onCarryOverYesterday();
     } catch (err) {
@@ -125,6 +153,71 @@ export function TodoPanel({
     } finally {
       setCarrying(false);
     }
+  };
+
+  const prevDateKey = shiftDateKey(dateKey, -1);
+
+  const handleRepeat = async () => {
+    setRepeating(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await onRepeatPreviousDay(prevDateKey, dateKey);
+      if (res.sourceCount === 0) {
+        setNotice(`No tasks found on ${prevDateKey} to repeat.`);
+      } else if (res.carriedCount === 0) {
+        setNotice(`All tasks from ${prevDateKey} are already on ${dateKey}.`);
+      } else if (res.skippedCount > 0) {
+        setNotice(
+          `Repeated ${res.carriedCount} task${res.carriedCount === 1 ? "" : "s"} from ${prevDateKey} (${res.skippedCount} skipped as duplicates).`
+        );
+      } else {
+        setNotice(
+          `Repeated ${res.carriedCount} task${res.carriedCount === 1 ? "" : "s"} from ${prevDateKey}.`
+        );
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Repeat failed.");
+    } finally {
+      setRepeating(false);
+    }
+  };
+
+  const startEdit = (todo: TodoDTO) => {
+    setEditingId(todo.id);
+    setEditTitle(todo.title);
+    setEditTag(todo.tag ?? "");
+    setEditTarget(todo.targetLabel ?? "");
+    setEditPriority(todo.priority);
+    setError(null);
+    setNotice(null);
+  };
+
+  const handleSaveEdit = async (todo: TodoDTO) => {
+    const trimmed = editTitle.trim();
+    if (!trimmed) return;
+    setSavingEdit(true);
+    setError(null);
+    try {
+      await onUpdate(todo.id, {
+        title: trimmed,
+        tag: editTag.trim() || null,
+        targetLabel: editTarget.trim() || null,
+        priority: editPriority,
+      });
+      setEditingId(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save task.");
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const switchDate = (nextKey: string) => {
+    setEditingId(null);
+    setNotice(null);
+    setError(null);
+    onChangeDate(nextKey);
   };
 
   const isToday = dateKey === todayKey;
@@ -204,7 +297,7 @@ export function TodoPanel({
               variant="ghost"
               size="icon"
               className="h-7 w-7"
-              onClick={() => onChangeDate(shiftDateKey(dateKey, -1))}
+              onClick={() => switchDate(shiftDateKey(dateKey, -1))}
               aria-label="Previous day"
             >
               <ChevronLeft className="h-3.5 w-3.5" />
@@ -213,7 +306,7 @@ export function TodoPanel({
               variant={isToday ? "primary" : "secondary"}
               size="sm"
               className="h-7 px-2.5 text-[11px]"
-              onClick={() => onChangeDate(todayKey)}
+              onClick={() => switchDate(todayKey)}
             >
               Today
             </Button>
@@ -221,7 +314,7 @@ export function TodoPanel({
               variant={isTomorrow ? "primary" : "secondary"}
               size="sm"
               className="h-7 px-2.5 text-[11px]"
-              onClick={() => onChangeDate(tomorrowKey)}
+              onClick={() => switchDate(tomorrowKey)}
             >
               Tomorrow
             </Button>
@@ -229,22 +322,35 @@ export function TodoPanel({
               variant="ghost"
               size="icon"
               className="h-7 w-7"
-              onClick={() => onChangeDate(shiftDateKey(dateKey, 1))}
+              onClick={() => switchDate(shiftDateKey(dateKey, 1))}
               aria-label="Next day"
             >
               <ChevronRight className="h-3.5 w-3.5" />
             </Button>
           </div>
 
-          <Input
-            type="date"
-            value={dateKey}
-            onChange={(e) => {
-              if (e.target.value) onChangeDate(e.target.value);
-            }}
-            aria-label="Pick study plan date"
-            className="h-7 w-auto font-mono-num text-[11px] px-2"
-          />
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Button
+              variant="secondary"
+              size="sm"
+              className="h-7 px-2.5 text-[11px]"
+              onClick={handleRepeat}
+              disabled={repeating}
+              title={`Copy all tasks from ${prevDateKey} into ${dateKey}`}
+            >
+              <Copy className="h-3 w-3" />
+              <span>{repeating ? "Copying..." : "Repeat prev day"}</span>
+            </Button>
+            <Input
+              type="date"
+              value={dateKey}
+              onChange={(e) => {
+                if (e.target.value) switchDate(e.target.value);
+              }}
+              aria-label="Pick study plan date"
+              className="h-7 w-auto font-mono-num text-[11px] px-2"
+            />
+          </div>
         </div>
       </div>
 
@@ -349,6 +455,20 @@ export function TodoPanel({
           </div>
         )}
 
+        {notice && (
+          <div className="flex items-center justify-between gap-2 rounded-md border border-[var(--border)] bg-[var(--surface-muted)] px-2.5 py-1.5 text-xs text-[var(--fg-muted)]">
+            <span>{notice}</span>
+            <button
+              type="button"
+              onClick={() => setNotice(null)}
+              aria-label="Dismiss message"
+              className="rounded p-0.5 hover:bg-[var(--surface-hover)] hover:text-[var(--fg)] cursor-pointer"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          </div>
+        )}
+
         {error && (
           <p className="text-xs text-[var(--danger)]" role="alert">
             {error}
@@ -371,89 +491,188 @@ export function TodoPanel({
                 : "No completed tasks yet."}
           </div>
         ) : (
-          visibleTodos.map((todo) => (
-            <div
-              key={todo.id}
-              className="group relative flex items-start gap-3 px-4 py-3 hover:bg-[var(--surface-muted)]/60 transition-colors"
-            >
-              {/* Priority hairline rail */}
-              <span
-                className={cn(
-                  "absolute left-0 top-2 bottom-2 w-[2px] rounded-r",
-                  todo.isCompleted ? "bg-[var(--accent)]/40" : PRIORITY_RAIL[todo.priority]
-                )}
-                aria-hidden="true"
-              />
-
-              <button
-                type="button"
-                role="checkbox"
-                aria-checked={todo.isCompleted}
-                aria-label={`Mark "${todo.title}" as ${todo.isCompleted ? "incomplete" : "complete"}`}
-                onClick={() => onToggle(todo.id, !todo.isCompleted)}
-                className={cn(
-                  "mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border transition-colors cursor-pointer",
-                  todo.isCompleted
-                    ? "animate-check-pop border-[var(--accent)] bg-[var(--accent)] text-white dark:text-[#0d1510]"
-                    : "border-[var(--border-strong)] bg-[var(--surface)] hover:border-[var(--fg)]"
-                )}
+          visibleTodos.map((todo) => {
+            const isEditing = editingId === todo.id;
+            return (
+              <div
+                key={todo.id}
+                className="group relative flex items-start gap-3 px-4 py-3 hover:bg-[var(--surface-muted)]/60 transition-colors"
               >
-                {todo.isCompleted && <Check className="h-3 w-3 stroke-[3]" />}
-              </button>
-
-              <div className="min-w-0 flex-1">
-                <p
+                {/* Priority hairline rail */}
+                <span
                   className={cn(
-                    "text-sm leading-snug break-words transition-colors",
+                    "absolute left-0 top-2 bottom-2 w-[2px] rounded-r",
+                    todo.isCompleted ? "bg-[var(--accent)]/40" : PRIORITY_RAIL[todo.priority]
+                  )}
+                  aria-hidden="true"
+                />
+
+                <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={todo.isCompleted}
+                  aria-label={`Mark "${todo.title}" as ${todo.isCompleted ? "incomplete" : "complete"}`}
+                  onClick={() => onToggle(todo.id, !todo.isCompleted)}
+                  disabled={isEditing}
+                  className={cn(
+                    "mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border transition-colors cursor-pointer disabled:opacity-50",
                     todo.isCompleted
-                      ? "line-through text-[var(--fg-subtle)]"
-                      : "text-[var(--fg)]"
+                      ? "animate-check-pop border-[var(--accent)] bg-[var(--accent)] text-white dark:text-[#0d1510]"
+                      : "border-[var(--border-strong)] bg-[var(--surface)] hover:border-[var(--fg)]"
                   )}
                 >
-                  {todo.title}
-                </p>
+                  {todo.isCompleted && <Check className="h-3 w-3 stroke-[3]" />}
+                </button>
 
-                {(todo.tag || todo.targetLabel || todo.priority === "high" || todo.carriedFromDateKey) && (
-                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                    {todo.tag && (
-                      <span className="rounded border border-[var(--border)] bg-[var(--surface-muted)] px-1.5 py-0.5 text-[11px] text-[var(--fg-muted)]">
-                        {todo.tag}
-                      </span>
-                    )}
-                    {todo.targetLabel && (
-                      <span className="font-mono-num rounded border border-[var(--border)] bg-[var(--bg)] px-1.5 py-0.5 text-[11px] text-[var(--fg-subtle)]">
-                        {todo.targetLabel}
-                      </span>
-                    )}
-                    {todo.priority === "high" && !todo.isCompleted && (
-                      <span
+                {isEditing ? (
+                  <div
+                    className="min-w-0 flex-1 space-y-2"
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") {
+                        setEditingId(null);
+                      } else if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        handleSaveEdit(todo);
+                      }
+                    }}
+                  >
+                    <Input
+                      value={editTitle}
+                      onChange={(e) => setEditTitle(e.target.value)}
+                      maxLength={180}
+                      className="h-8 text-xs"
+                      aria-label="Edit task title"
+                      autoFocus
+                    />
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <Input
+                        list="ga-topic-tags"
+                        value={editTag}
+                        onChange={(e) => setEditTag(e.target.value)}
+                        placeholder="Subject / topic tag"
+                        maxLength={40}
+                        className="h-8 text-xs"
+                        aria-label="Edit subject or topic tag"
+                      />
+                      <Input
+                        value={editTarget}
+                        onChange={(e) => setEditTarget(e.target.value)}
+                        placeholder="Target (e.g., 45m, 30 Qs)"
+                        maxLength={40}
+                        className="h-8 text-xs font-mono-num"
+                        aria-label="Edit target"
+                      />
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        {(["low", "medium", "high"] as TodoPriority[]).map((p) => (
+                          <button
+                            key={p}
+                            type="button"
+                            onClick={() => setEditPriority(p)}
+                            className={cn(
+                              "rounded border px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide transition-colors cursor-pointer",
+                              editPriority === p
+                                ? PRIORITY_BADGE[p]
+                                : "border-transparent text-[var(--fg-subtle)] hover:bg-[var(--surface-hover)]"
+                            )}
+                          >
+                            {p}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 px-2 text-xs"
+                          onClick={() => setEditingId(null)}
+                          disabled={savingEdit}
+                        >
+                          <X className="h-3.5 w-3.5" />
+                          Cancel
+                        </Button>
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          className="h-7 px-2.5 text-xs"
+                          onClick={() => handleSaveEdit(todo)}
+                          disabled={savingEdit || !editTitle.trim()}
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                          {savingEdit ? "Saving..." : "Save"}
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div className="min-w-0 flex-1">
+                      <p
                         className={cn(
-                          "rounded border px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide",
-                          PRIORITY_BADGE.high
+                          "text-sm leading-snug break-words transition-colors",
+                          todo.isCompleted
+                            ? "line-through text-[var(--fg-subtle)]"
+                            : "text-[var(--fg)]"
                         )}
                       >
-                        High
-                      </span>
-                    )}
-                    {todo.carriedFromDateKey && (
-                      <span className="font-mono-num text-[10px] text-[var(--fg-subtle)]">
-                        carried {todo.carriedFromDateKey.slice(5)}
-                      </span>
-                    )}
-                  </div>
+                        {todo.title}
+                      </p>
+
+                      {(todo.tag || todo.targetLabel || todo.priority === "high" || todo.carriedFromDateKey) && (
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                          {todo.tag && (
+                            <span className="rounded border border-[var(--border)] bg-[var(--surface-muted)] px-1.5 py-0.5 text-[11px] text-[var(--fg-muted)]">
+                              {todo.tag}
+                            </span>
+                          )}
+                          {todo.targetLabel && (
+                            <span className="font-mono-num rounded border border-[var(--border)] bg-[var(--bg)] px-1.5 py-0.5 text-[11px] text-[var(--fg-subtle)]">
+                              {todo.targetLabel}
+                            </span>
+                          )}
+                          {todo.priority === "high" && !todo.isCompleted && (
+                            <span
+                              className={cn(
+                                "rounded border px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide",
+                                PRIORITY_BADGE.high
+                              )}
+                            >
+                              High
+                            </span>
+                          )}
+                          {todo.carriedFromDateKey && (
+                            <span className="font-mono-num text-[10px] text-[var(--fg-subtle)]">
+                              carried {todo.carriedFromDateKey.slice(5)}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-0.5 shrink-0 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                      <button
+                        type="button"
+                        onClick={() => startEdit(todo)}
+                        aria-label={`Edit "${todo.title}"`}
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--fg-subtle)] hover:bg-[var(--surface-hover)] hover:text-[var(--fg)] cursor-pointer"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDelete(todo.id)}
+                        aria-label={`Delete "${todo.title}"`}
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--fg-subtle)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger)] cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </>
                 )}
               </div>
-
-              <button
-                type="button"
-                onClick={() => onDelete(todo.id)}
-                aria-label={`Delete "${todo.title}"`}
-                className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[var(--fg-subtle)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger)] transition-opacity cursor-pointer"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          ))
+            );
+          })
         )}
       </div>
     </section>

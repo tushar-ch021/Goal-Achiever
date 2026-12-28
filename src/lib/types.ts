@@ -1,5 +1,18 @@
 export type TodoPriority = "low" | "medium" | "high";
 
+export type GoalScope = "month" | "week";
+
+export interface GoalDTO {
+  id: string;
+  scope: GoalScope;
+  periodKey: string;
+  title: string;
+  targetLabel: string | null;
+  isCompleted: boolean;
+  completedAt: string | null;
+  createdAt: string;
+}
+
 export interface TodoDTO {
   id: string;
   dateKey: string;
@@ -68,6 +81,7 @@ export interface TopicSetSummaryDTO {
   title: string;
   sourceType: "PDF" | "TEXT";
   sourceFileName: string | null;
+  customInstructions: string | null;
   totalQuestions: number;
   solvedQuestionsCount: number;
   correctQuestionsCount: number;
@@ -99,6 +113,7 @@ export interface QuestionDTO {
   orderIndex: number;
   displayNumber: string;
   subTopic: string;
+  pyqTag: string | null;
   questionEn: string;
   questionHi: string | null;
   options: QuestionOption[];

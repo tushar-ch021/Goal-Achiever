@@ -4,9 +4,10 @@ import {
   buildMonthGrid,
   getDateKeyForTimezone,
   getMonthKey,
+  getWeekStartKey,
   shiftDateKey,
 } from "@/lib/date";
-import { serializeTodo, serializeTopicSummary } from "@/lib/serializers";
+import { serializeGoal, serializeTodo, serializeTopicSummary } from "@/lib/serializers";
 import type { DailyLogSummary } from "@/lib/types";
 import { DashboardClient } from "@/components/dashboard/dashboard-client";
 
@@ -17,38 +18,48 @@ export default async function DashboardPage() {
   const todayKey = getDateKeyForTimezone(user.timezone);
   const yesterdayKey = shiftDateKey(todayKey, -1);
   const monthKey = getMonthKey(todayKey);
+  const weekKey = getWeekStartKey(todayKey);
   const grid = buildMonthGrid(monthKey);
   const monthStart = grid[0].dateKey;
   const monthEnd = grid[grid.length - 1].dateKey;
   const heatmapStart = shiftDateKey(todayKey, -83); // 12 weeks (84 days inclusive)
   const earliestNeeded = monthStart < heatmapStart ? monthStart : heatmapStart;
 
-  const [todos, rangeLogs, yesterdayUnfinished, allTopics] = await Promise.all([
-    prisma.todoItem.findMany({
-      where: { userId: user.id, dateKey: todayKey },
-      orderBy: [{ isCompleted: "asc" }, { createdAt: "asc" }],
-    }),
-    prisma.dailyLog.findMany({
-      where: {
-        userId: user.id,
-        dateKey: { gte: earliestNeeded, lte: monthEnd > todayKey ? monthEnd : todayKey },
-      },
-      select: {
-        dateKey: true,
-        totalTasks: true,
-        completedTasks: true,
-        allCompleted: true,
-        questionsSolvedCount: true,
-      },
-    }),
-    prisma.todoItem.count({
-      where: { userId: user.id, dateKey: yesterdayKey, isCompleted: false },
-    }),
-    prisma.topicSet.findMany({
-      where: { userId: user.id },
-      orderBy: [{ lastPracticedAt: "desc" }, { createdAt: "desc" }],
-    }),
-  ]);
+  const [todos, monthGoals, weekGoals, rangeLogs, yesterdayUnfinished, allTopics] =
+    await Promise.all([
+      prisma.todoItem.findMany({
+        where: { userId: user.id, dateKey: todayKey },
+        orderBy: [{ isCompleted: "asc" }, { createdAt: "asc" }],
+      }),
+      prisma.goal.findMany({
+        where: { userId: user.id, scope: "month", periodKey: monthKey },
+        orderBy: [{ isCompleted: "asc" }, { createdAt: "asc" }],
+      }),
+      prisma.goal.findMany({
+        where: { userId: user.id, scope: "week", periodKey: weekKey },
+        orderBy: [{ isCompleted: "asc" }, { createdAt: "asc" }],
+      }),
+      prisma.dailyLog.findMany({
+        where: {
+          userId: user.id,
+          dateKey: { gte: earliestNeeded, lte: monthEnd > todayKey ? monthEnd : todayKey },
+        },
+        select: {
+          dateKey: true,
+          totalTasks: true,
+          completedTasks: true,
+          allCompleted: true,
+          questionsSolvedCount: true,
+        },
+      }),
+      prisma.todoItem.count({
+        where: { userId: user.id, dateKey: yesterdayKey, isCompleted: false },
+      }),
+      prisma.topicSet.findMany({
+        where: { userId: user.id },
+        orderBy: [{ lastPracticedAt: "desc" }, { createdAt: "desc" }],
+      }),
+    ]);
 
   const initialLogs: Record<string, DailyLogSummary> = {};
   for (const log of rangeLogs) {
@@ -74,6 +85,8 @@ export default async function DashboardPage() {
       todayKey={todayKey}
       yesterdayKey={yesterdayKey}
       initialTodos={todos.map(serializeTodo)}
+      initialMonthGoals={monthGoals.map(serializeGoal)}
+      initialWeekGoals={weekGoals.map(serializeGoal)}
       initialLogs={initialLogs}
       initialYesterdayUnfinished={yesterdayUnfinished}
       initialTopics={allTopics.map(serializeTopicSummary)}

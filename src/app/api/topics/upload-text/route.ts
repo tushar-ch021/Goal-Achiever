@@ -33,12 +33,18 @@ export async function POST(req: Request) {
     const body = await req.json();
     const parsed = rawTextUploadSchema.parse(body);
 
+    const customInstructions =
+      parsed.customInstructions && parsed.customInstructions.trim().length > 0
+        ? parsed.customInstructions.trim().slice(0, 2000)
+        : null;
+
     const topicSet = await prisma.topicSet.create({
       data: {
         userId: user.id,
         title: parsed.title,
         sourceType: "TEXT",
         sourceFileName: null,
+        customInstructions,
         extractionStatus: "processing",
         totalQuestions: 0,
         solvedQuestionsCount: 0,
@@ -72,6 +78,7 @@ export async function POST(req: Request) {
             userId: user.id,
             title: parsed.title,
             rawText: parsed.rawText,
+            customInstructions,
             emit,
           });
           send("done", { topicSetId: topicSet.id, ...result });
