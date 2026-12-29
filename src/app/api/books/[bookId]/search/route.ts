@@ -24,7 +24,7 @@ export async function GET(
       return NextResponse.json({ query: q, results: [] });
     }
 
-    const results = searchEntireBook(book.id, q, 80);
+    const results = await searchEntireBook(book.id, q, 80);
     return NextResponse.json({ query: q, results });
   } catch (err) {
     return handleApiError(err);

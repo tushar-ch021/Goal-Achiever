@@ -28,25 +28,47 @@ export default async function VocabProdigyChapterPage({
     notFound();
   }
 
-  const hasScans = isBookExtracted(VOCAB_PRODIGY_BOOK.id);
-
   // Serve real structured book text for all 15 chapters once compiled!
   if (chapter.chapterNumber !== null) {
-    const compiled = loadCompiledChapter(
-      VOCAB_PRODIGY_BOOK.id,
-      chapter.chapterNumber
-    );
+    const [hasScans, compiled] = await Promise.all([
+      isBookExtracted(VOCAB_PRODIGY_BOOK.id),
+      loadCompiledChapter(VOCAB_PRODIGY_BOOK.id, chapter.chapterNumber),
+    ]);
     if (compiled && compiled.transcribedPages > 0) {
       return <BookContentClient data={compiled} hasScans={hasScans} />;
     }
+    // Fallback for chapters still awaiting transcription
+    const pageDimensions = await getBookPageDimensions(
+      VOCAB_PRODIGY_BOOK.id,
+      chapter.pdfStart,
+      chapter.pdfEnd
+    );
+    return (
+      <Suspense
+        fallback={
+          <div className="p-8 text-sm text-[var(--fg-muted)]">
+            Loading chapter...
+          </div>
+        }
+      >
+        <BookReaderClient
+          chapterSlug={chapter.slug}
+          extracted={hasScans}
+          pageDimensions={pageDimensions}
+        />
+      </Suspense>
+    );
   }
 
-  // Fallback for Cover/Title/Index/Back Cover or chapters still awaiting transcription
-  const pageDimensions = getBookPageDimensions(
-    VOCAB_PRODIGY_BOOK.id,
-    chapter.pdfStart,
-    chapter.pdfEnd
-  );
+  // Cover/Title/Index/Back Cover
+  const [hasScans, pageDimensions] = await Promise.all([
+    isBookExtracted(VOCAB_PRODIGY_BOOK.id),
+    getBookPageDimensions(
+      VOCAB_PRODIGY_BOOK.id,
+      chapter.pdfStart,
+      chapter.pdfEnd
+    ),
+  ]);
 
   return (
     <Suspense

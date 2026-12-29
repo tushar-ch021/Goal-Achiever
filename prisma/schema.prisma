@@ -186,3 +186,35 @@ model TutorDoubt {
 
   @@index([userId, questionId, createdAt])
 }
+
+model BookManifest {
+  id             String   @id @default(auto()) @map("_id") @db.ObjectId
+  bookId         String   @unique
+  totalPages     Int
+  dimensionsJson String
+  summaryJson    String?
+  updatedAt      DateTime @updatedAt
+}
+
+model BookChapter {
+  id            String   @id @default(auto()) @map("_id") @db.ObjectId
+  bookId        String
+  chapterNumber Int
+  slug          String
+  contentJson   String
+  updatedAt     DateTime @updatedAt
+
+  @@unique([bookId, chapterNumber])
+}
+
+model BookPage {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  bookId      String
+  pageNumber  Int
+  contentType String   @default("image/jpeg")
+  byteSize    Int
+  data        Bytes
+  updatedAt   DateTime @updatedAt
+
+  @@unique([bookId, pageNumber])
+}
